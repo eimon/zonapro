@@ -1,0 +1,33 @@
+name: Deploy
+
+# Se despliega solo cuando se MERGEA un PR a main (un push directo no despliega).
+# workflow_dispatch permite re-desplegar a mano desde la pestaña Actions.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+# Nunca dos deploys a la vez; el siguiente espera al anterior.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Deploy al VPS
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        # La clave está restringida en el VPS a un comando forzado: solo puede disparar
+        # /home/claude/proyectos/deploy/deploy.sh zonapro (pull de main, backup de la base si tiene, rebuild).
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -p 22022 -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "claude@$HOST" zonapro
